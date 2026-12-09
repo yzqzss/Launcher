@@ -5,6 +5,8 @@ import android.app.Activity
 import android.app.Service
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Rect
 import android.os.Build
 import android.widget.Toast
@@ -34,8 +36,6 @@ import de.jrpie.android.launcher.preferences.LauncherPreferences
 import de.jrpie.android.launcher.preferences.list.AppNameFormat
 import de.jrpie.android.launcher.preferences.list.ListLayout
 import de.jrpie.android.launcher.ui.list.AbstractListActivity
-import de.jrpie.android.launcher.ui.markPaused
-import de.jrpie.android.launcher.ui.transformMonochrome
 
 /**
  * A [RecyclerView] (efficient scrollable list) containing all apps on the users device.
@@ -64,6 +64,15 @@ class AppsRecyclerAdapter(
     private val colorTheme = theme.colorTheme()
     private val grayscale = colorTheme.monochromeIcons()
 
+    // computed once instead of on every bind (binding has to be cheap for smooth scrolling)
+    private val monochromeFilter =
+        if (grayscale) ColorMatrixColorFilter(colorTheme.monochromeMatrix) else null
+    private val pausedFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+    private val grayPausedApps = LauncherPreferences.apps().grayPausedApps()
+    private val pausedAlpha = LauncherPreferences.apps().pausedAppsOpacity().coerceIn(0, 100) * 255 / 100
+    private val showIcons = layout != ListLayout.TEXT
+    private val iconSize = AppIconCache.iconSizePx(activity)
+
     // temporarily disable auto launch
     var disableAutoLaunch: Boolean = false
 
@@ -91,53 +100,55 @@ class AppsRecyclerAdapter(
 
         init {
             itemView.setOnClickListener(this)
+            // listeners are set once here, not on every bind
+            val onLongClick = View.OnLongClickListener {
+                val app = appsListDisplayed.getOrNull(bindingAdapterPosition)
+                    ?: return@OnLongClickListener false
+                when (intention) {
+                    AbstractListActivity.Companion.Intention.VIEW -> showOptionsPopup(this, app)
+                    AbstractListActivity.Companion.Intention.PICK -> showShortcutPicker(app)
+                }
+            }
+            if (intention == AbstractListActivity.Companion.Intention.PICK) {
+                // choosing an action for a gesture: long press to choose one of the app's shortcuts
+                itemView.setOnLongClickListener(onLongClick)
+            }
+            textView.setOnLongClickListener(onLongClick)
+            img.setOnLongClickListener(onLongClick)
+            // ensure onClicks are actually caught
+            textView.setOnClickListener { onClick(textView) }
+            img.setOnClickListener { onClick(img) }
         }
     }
 
 
     override fun onBindViewHolder(viewHolder: ViewHolder, i: Int) {
-        var appLabel = appsListDisplayed[i].getCustomLabel(activity)
+        val app = appsListDisplayed[i]
+        var appLabel = app.getCustomLabel(activity)
 
-        val appIcon = appsListDisplayed[i].getIcon(activity)
-
-        viewHolder.img.transformMonochrome(grayscale, colorTheme)
-        viewHolder.img.markPaused(appsListDisplayed[i].isPaused())
-        viewHolder.img.setImageDrawable(appIcon?.constantState?.newDrawable() ?: appIcon)
+        if (showIcons) {
+            val icon = app.getIcon(activity)
+            if (icon != null) {
+                viewHolder.img.setImageBitmap(AppIconCache.get(icon, iconSize))
+            } else {
+                viewHolder.img.setImageDrawable(null)
+            }
+            if (app.isPaused() && grayPausedApps) {
+                viewHolder.img.colorFilter = pausedFilter
+                viewHolder.img.imageAlpha = pausedAlpha
+            } else {
+                viewHolder.img.colorFilter = monochromeFilter
+                viewHolder.img.imageAlpha = 255
+            }
+        }
 
         if (layout.useBadgedText) {
             appLabel = activity.packageManager.getUserBadgedLabel(
                 appLabel,
-                appsListDisplayed[i].getUser(activity)
+                app.getUser(activity)
             ).toString()
         }
         viewHolder.textView.text = nameFormat.format(appLabel)
-
-
-        // decide when to show the options popup menu about
-        if (intention == AbstractListActivity.Companion.Intention.VIEW) {
-            viewHolder.textView.setOnLongClickListener {
-                showOptionsPopup(
-                    viewHolder,
-                    appsListDisplayed[i]
-                )
-            }
-            viewHolder.img.setOnLongClickListener {
-                showOptionsPopup(
-                    viewHolder,
-                    appsListDisplayed[i]
-                )
-            }
-            // ensure onClicks are actually caught
-            viewHolder.textView.setOnClickListener { viewHolder.onClick(viewHolder.textView) }
-            viewHolder.img.setOnClickListener { viewHolder.onClick(viewHolder.img) }
-        } else if (intention == AbstractListActivity.Companion.Intention.PICK) {
-            // choosing an action for a gesture: long press to choose one of the app's shortcuts
-            viewHolder.itemView.setOnLongClickListener { showShortcutPicker(appsListDisplayed[i]) }
-            viewHolder.textView.setOnLongClickListener { showShortcutPicker(appsListDisplayed[i]) }
-            viewHolder.img.setOnLongClickListener { showShortcutPicker(appsListDisplayed[i]) }
-            viewHolder.textView.setOnClickListener { viewHolder.onClick(viewHolder.textView) }
-            viewHolder.img.setOnClickListener { viewHolder.onClick(viewHolder.img) }
-        }
     }
 
     /**

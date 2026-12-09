@@ -96,6 +96,11 @@ class ListFragmentApps : Fragment(), UIObject {
         binding.listAppsRview.apply {
             // improve performance (since content changes don't change the layout size)
             setHasFixedSize(true)
+            // Every keystroke in the search replaces the whole list (notifyDataSetChanged).
+            // The default pool keeps only 5 views per type, so almost every row was
+            // inflated again; keep enough views for a full screen of a dense grid.
+            recycledViewPool.setMaxRecycledViews(0, 80)
+            setItemViewCacheSize(20)
             layoutManager = LauncherPreferences.list().layout().layoutManager(context)
                 .also {
                     if (LauncherPreferences.list().reverseLayout()) {

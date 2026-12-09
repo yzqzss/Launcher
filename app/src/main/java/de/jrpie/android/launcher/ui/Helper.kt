@@ -3,7 +3,6 @@ package de.jrpie.android.launcher.ui
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
-import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -62,22 +61,6 @@ fun ImageView.transformMonochrome(grayscale: Boolean, theme: ColorTheme) {
         ColorMatrixColorFilter(theme.monochromeMatrix)
     } else {
         null
-    }
-}
-
-private val PAUSED_APP_FILTER = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-
-/**
- * Paused / suspended apps get a gray, faded icon (independent of the monochrome setting),
- * see apps.gray_paused_apps and apps.paused_apps_opacity.
- */
-fun ImageView.markPaused(paused: Boolean) {
-    if (paused && LauncherPreferences.apps().grayPausedApps()) {
-        this.colorFilter = PAUSED_APP_FILTER
-        val opacity = LauncherPreferences.apps().pausedAppsOpacity().coerceIn(0, 100)
-        this.imageAlpha = opacity * 255 / 100
-    } else {
-        this.imageAlpha = 255
     }
 }
 

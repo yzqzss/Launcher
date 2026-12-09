@@ -26,6 +26,8 @@ import de.jrpie.android.launcher.icons.DefaultIconPack
 import de.jrpie.android.launcher.icons.IconPack
 import de.jrpie.android.launcher.icons.loadIconPacks
 import de.jrpie.android.launcher.preferences.LauncherPreferences
+import de.jrpie.android.launcher.preferences.list.ListLayout
+import de.jrpie.android.launcher.ui.list.apps.AppIconCache
 import de.jrpie.android.launcher.preferences.migratePreferencesToNewVersion
 import de.jrpie.android.launcher.preferences.resetPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -195,7 +197,12 @@ class Application : android.app.Application() {
         iconPack = LauncherPreferences.theme().iconPack()?.getIconPack(this) ?: DefaultIconPack
         Log.w("Launcher", "using icon pack $iconPack")
         CoroutineScope(Dispatchers.Default).launch {
-            apps.postValue(getApps(packageManager, applicationContext, iconPack))
+            val loaded = getApps(packageManager, applicationContext, iconPack)
+            apps.postValue(loaded)
+            // render the icons for the app list now, so that opening it doesn't have to
+            if (LauncherPreferences.list().layout() != ListLayout.TEXT) {
+                AppIconCache.prerender(applicationContext, loaded)
+            }
         }
     }
 }
